@@ -60,8 +60,12 @@ const SearchableUsers = ({ users = [], value, onChange }) => {
   const [q, setQ] = useState("");
   const ref = useRef(null);
   const selected = (users || []).find((u) => String(u.id) === String(value));
+  // Label every user by name AND email so two accounts that share a name
+  // (e.g. a company account and an extra admin) can still be told apart and
+  // searched by email.
+  const label = (u) => (u.fullName && u.email ? `${u.fullName} · ${u.email}` : (u.email || u.fullName || `#${u.id}`));
   const shown = q.trim()
-    ? users.filter((u) => (u.fullName || u.email || "").toLowerCase().includes(q.toLowerCase().trim()))
+    ? users.filter((u) => `${u.fullName || ""} ${u.email || ""}`.toLowerCase().includes(q.toLowerCase().trim()))
     : users;
   useEffect(() => {
     const h = (e) => { if (ref.current && !ref.current.contains(e.target)) { setOpen(false); setQ(""); } };
@@ -75,7 +79,7 @@ const SearchableUsers = ({ users = [], value, onChange }) => {
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "12px 15px", borderRadius: 12, border: "1.5px solid #e3e9f2", background: "#f7f9fc", cursor: "pointer", fontSize: 14.5, color: selected ? "#0e2c5c" : "#9aa3b5", fontWeight: selected ? 600 : 400 }}
       >
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {selected ? (selected.fullName || selected.email) : "Select an owner"}
+          {selected ? label(selected) : "Select an owner"}
         </span>
         <span style={{ color: "#8a93a6" }}>▾</span>
       </div>
@@ -93,7 +97,7 @@ const SearchableUsers = ({ users = [], value, onChange }) => {
                 style={{ padding: "9px 12px", borderRadius: 8, fontSize: 13.5, color: String(u.id) === String(value) ? "#2f6fe0" : "#3a4a66", fontWeight: String(u.id) === String(value) ? 600 : 400, cursor: "pointer", background: String(u.id) === String(value) ? "#eef4ff" : "transparent" }}
                 onMouseEnter={(e) => { if (String(u.id) !== String(value)) e.currentTarget.style.background = "#f4f8ff"; }}
                 onMouseLeave={(e) => { if (String(u.id) !== String(value)) e.currentTarget.style.background = "transparent"; }}>
-                {u.fullName || u.email}
+                {label(u)}
               </div>
             ))}
             {!shown.length && <div style={{ padding: "10px 12px", color: "#9aa3b5", fontSize: 13 }}>No match</div>}
