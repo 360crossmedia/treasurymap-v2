@@ -12,6 +12,7 @@ import { apiCreateMagicLink } from "../service/apiCreateMagicLink";
 import { apiListCompanyAdmins } from "../service/apiListCompanyAdmins";
 import { apiAddCompanyAdmin } from "../service/apiAddCompanyAdmin";
 import { apiRemoveCompanyAdmin } from "../service/apiRemoveCompanyAdmin";
+import { apiSetCompanyOwner } from "../service/apiSetCompanyOwner";
 import { apiUpdatePassword } from "../service/apiUpdatePassword";
 import { apiUpdateUser } from "../service/apiUpdateUser";
 import { apiRevalidatePublications } from "../service/apiRevalidatePublications";
@@ -330,6 +331,33 @@ export default function AdminDashboard() {
     if (!res.ok) { alert(res.message || "Could not remove this admin."); setAdminsModal((m) => (m ? { ...m, busy: false } : m)); return; }
     setAdminsModal((m) => (m ? { ...m, list: m.list.filter((a) => a.id !== userId), busy: false } : m));
     showToast("Admin removed.");
+  };
+
+  // Promote an extra admin to primary owner. The previous owner is detached
+  // from the listing (used to retire a generic placeholder account).
+  const makeOwner = async (admin) => {
+    const m0 = adminsModalRef.current;
+    if (!m0 || m0.busy) return;
+    const prevOwner = m0.list.find((a) => a.role === "owner");
+    if (!window.confirm(
+      `Make ${admin.email} the owner of ${m0.company.name}?` +
+      (prevOwner ? `\n\n${prevOwner.email} will lose ownership and be removed from this listing.` : "")
+    )) return;
+    setAdminsModal((m) => (m ? { ...m, busy: true } : m));
+    const res = await apiSetCompanyOwner(m0.company.id, admin.id);
+    if (!res.ok) {
+      alert(res.message || "Could not change the owner.");
+      setAdminsModal((m) => (m ? { ...m, busy: false } : m));
+      return;
+    }
+    // Reflect the new owner in the table + flush public pages, then refresh the list.
+    setCompanies((cs) => cs.map((x) => (x.id === m0.company.id
+      ? { ...x, userId: admin.id, ownerEmail: admin.email, ownerName: admin.fullName }
+      : x)));
+    apiRevalidatePublications();
+    const list = await apiListCompanyAdmins(m0.company.id);
+    setAdminsModal((m) => (m ? { ...m, list: Array.isArray(list) ? list : m.list, busy: false } : m));
+    showToast(`${admin.email} is now the owner.`);
   };
 
   const copyAdminLink = async (link) => {
@@ -794,9 +822,12 @@ export default function AdminDashboard() {
                       <span className={`adm-role ${a.role}`}>{a.role === "owner" ? "Owner" : "Admin"}</span>
                     </span>
                     {a.role === "owner" ? (
-                      <span className="adm-lock" title="The primary owner is changed via “Change login email”">—</span>
+                      <span className="adm-lock" title="This is the primary login. Promote another admin to owner to replace it.">Owner</span>
                     ) : (
-                      <button className="adm-remove" disabled={adminsModal.busy} onClick={() => removeAdmin(a.id, a.email)} title="Remove this admin">Remove</button>
+                      <span className="adm-actions">
+                        <button className="adm-makeowner" disabled={adminsModal.busy} onClick={() => makeOwner(a)} title="Make this person the owner (replaces the current owner)">Make owner</button>
+                        <button className="adm-remove" disabled={adminsModal.busy} onClick={() => removeAdmin(a.id, a.email)} title="Remove this admin">Remove</button>
+                      </span>
                     )}
                   </li>
                 ))}
@@ -857,7 +888,11 @@ export default function AdminDashboard() {
         .adm-role { flex-shrink: 0; font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 100px; }
         .adm-role.owner { background: #dbe8ff; color: #1e4ba8; }
         .adm-role.admin { background: #e3f6ec; color: #1f8a52; }
-        .adm-lock { color: #b7c0d0; font-weight: 700; padding-right: 6px; }
+        .adm-lock { font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #b7c0d0; padding-right: 6px; }
+        .adm-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .adm-makeowner { background: #fff; color: #1e4ba8; border: 1px solid #c9ddff; border-radius: 8px; padding: 6px 12px; font-size: .78rem; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+        .adm-makeowner:hover:not(:disabled) { background: #eef4ff; }
+        .adm-makeowner:disabled { opacity: .5; cursor: default; }
         .adm-remove { background: #fff; color: #c0392b; border: 1px solid #f0cfca; border-radius: 8px; padding: 6px 12px; font-size: .78rem; font-weight: 700; cursor: pointer; flex-shrink: 0; }
         .adm-remove:hover:not(:disabled) { background: #fdecea; }
         .adm-remove:disabled { opacity: .5; cursor: default; }
